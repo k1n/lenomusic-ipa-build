@@ -9,17 +9,29 @@ jobs:
     steps:
       - name: Clone LenoMusic
         run: git clone --depth 1 https://github.com/oweninfra/LenoMusic.git src
-      - name: Patch Tracks.swift @State declaration
+      - name: Patch @State multi-variable declarations
         run: |
           python3 - <<'PY'
-          import pathlib
-          p = pathlib.Path("src/ios/LenoMusic/Tracks.swift")
-          s = p.read_text()
-          old = '@State private var text = "", query = ""'
-          new = '@State private var text = ""\n    @State private var query = ""'
-          assert old in s, "pattern not found"
-          p.write_text(s.replace(old, new))
-          print("patched")
+          import pathlib, re
+          pat = re.compile(r'^(\s*)@State private var (.+)$')
+          for p in pathlib.Path("src/ios/LenoMusic").glob("*.swift"):
+              lines = p.read_text().splitlines()
+              out = []
+              changed = False
+              for line in lines:
+                  m = pat.match(line)
+                  if m and ", " in m.group(2):
+                      indent, rest = m.group(1), m.group(2)
+                      parts = [x.strip() for x in rest.split(", ")]
+                      if all("=" in x for x in parts):
+                          for x in parts:
+                              out.append(f"{indent}@State private var {x}")
+                          changed = True
+                          continue
+                  out.append(line)
+              if changed:
+                  p.write_text("\n".join(out) + "\n")
+                  print("patched", p)
           PY
       - name: Build unsigned app
         run: |
